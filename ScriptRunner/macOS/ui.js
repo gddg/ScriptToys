@@ -71,6 +71,23 @@ function labelWidth(title) {
     return Math.ceil($.NSTextField.labelWithString(title).fittingSize.width)
 }
 
+function retiredRow(list, task, y) {
+    const pid = '(PID: ' + task.pid + ')'
+    const status = '状态: ' + task.status
+    const pidWidth = labelWidth(pid)
+    const statusWidth = labelWidth(status)
+    const nameWidth = Math.min(labelWidth(task.title), list.frame.size.width - pidWidth - statusWidth - 125)
+    let x = 14
+    label(list, task.title, rect(x, y + 4, nameWidth, 19)).toolTip = task.title
+    x += nameWidth + 3
+    label(list, pid, rect(x, y + 4, pidWidth, 19))
+    x += pidWidth + 10
+    label(list, status, rect(x, y + 4, statusWidth, 19))
+    const frame = rect(x + statusWidth + 8, y, 48, 27)
+    box(list, frame, surface, outline)
+    button(list, '停止', frame, task.stop).enabled = !task.stopping
+}
+
 function scroll(frame, horizontal = false) {
     const area = $.NSScrollView.alloc.initWithFrame(frame)
     area.scrollerStyle = $.NSScrollerStyleOverlay
@@ -108,7 +125,9 @@ if (model.expanded) {
         }
     }
     groups.push(...manual.values())
-    const total = groups.length * 77 + model.jobs.length * 36
+    const retired = model.retired || []
+    const retiredHeight = retired.length ? 77 + retired.length * 36 : 0
+    const total = groups.length * 77 + model.jobs.length * 36 + retiredHeight
     let y = Math.max(total, tasks.contentSize.height)
     const list = $.NSView.alloc.initWithFrame(rect(0, 0, tasks.contentSize.width, y))
     tasks.documentView = list
@@ -121,6 +140,14 @@ if (model.expanded) {
             action(list, job, 20, y, padded - 52)
         }
         y -= 22
+    }
+    if (retired.length) {
+        label(list, '配置中已移除的任务', rect(9, y - 44, padded - 36, 29), 21)
+        y -= 55
+        for (const task of retired) {
+            y -= 36
+            retiredRow(list, task, y)
+        }
     }
 }
 

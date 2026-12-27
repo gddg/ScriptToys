@@ -2,7 +2,7 @@
 ObjC.bindFunction('getpgid', ['int', ['int']])
 ObjC.bindFunction('kill', ['int', ['int', 'int']])
 
-function commandFor(item) {
+function commandFor(item, directory) {
     const input = item.scriptPath
     if (typeof input !== 'string' || input.includes('\0')) throw Error('scriptPath 无效')
     const args = []
@@ -35,8 +35,7 @@ function commandFor(item) {
     const path = item.macOSScriptPath ?? shared
     if (typeof path !== 'string' || !path.trim() || path.includes('\0')) throw Error('脚本路径无效')
     const file = $(path).stringByStandardizingPath
-    const absolute = file.isAbsolutePath ? file.js : $.NSFileManager.defaultManager.currentDirectoryPath
-        .stringByAppendingPathComponent(file).js
+    const absolute = file.isAbsolutePath ? file.js : directory.stringByAppendingPathComponent(file).stringByStandardizingPath.js
     const interpreters = new Map([
         ['sh', ['/bin/sh']], ['bash', ['/bin/bash']], ['zsh', ['/bin/zsh']],
         ['py', ['/usr/bin/env', 'python3', '-u']], ['ps1', ['/usr/bin/env', 'pwsh', '-NoProfile', '-File']]
@@ -65,7 +64,8 @@ function validate(item) {
     }
 }
 
-function parseConfig(source) {
+function parseConfig(source, relativeDirectory = '.') {
+    const directory = $.NSFileManager.defaultManager.currentDirectoryPath.stringByAppendingPathComponent(relativeDirectory)
     const config = JSON.parse(source.replace(/^\uFEFF/, ''))
     validate(config)
     const ui = config.ui ?? {}
@@ -78,7 +78,7 @@ function parseConfig(source) {
         if (!Array.isArray(items)) throw Error(kind + ' 必须为数组')
         for (const item of items) {
             validate(item)
-            const command = commandFor(item)
+            const command = commandFor(item, directory)
             const name = item.displayName || command.name
             const title = item.title || name
             const stop = item.stopDisplayName || '停止'
@@ -98,10 +98,21 @@ function parseConfig(source) {
     return jobs
 }
 
+function nextRun(history) {
+    if (history === undefined) return ''
+    const now = new Date()
+    const pad = n => String(n).padStart(2, '0')
+    const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(pad).join('-')
+    const time = [now.getHours(), now.getMinutes(), now.getSeconds()].map(pad).join(':')
+    const newline = history && !history.endsWith('\n') ? '\n' : ''
+    return history + newline + '--- 新一轮运行: ' + date + ' ' + time + ' ---\n'
+}
+
 class Session {
-    constructor(job, observer) {
+    constructor(job, observer, history) {
         this.job = job
         this.output = ''
+        this.append(nextRun(history))
         this.running = false
         this.pending = $.NSMutableData.new
         const task = this.task = $.NSTask.new
@@ -118,13 +129,13 @@ class Session {
         if (!$.NSFileManager.defaultManager.isExecutableFileAtPath(file) ||
             $.NSURL.fileURLWithPath(file).hasDirectoryPath) {
             this.status = '启动失败'
-            this.output = '文件不存在或缺少执行权限 ' + job.argv[0]
+            this.append('文件不存在或缺少执行权限 ' + job.argv[0])
             return
         }
         // Reading the NSError out parameter through JXA can crash osascript on launch failure.
         if (!task.launchAndReturnError(Ref())) {
             this.status = '启动失败'
-            this.output = '无法启动 ' + job.argv[0]
+            this.append('无法启动 ' + job.argv[0])
             return
         }
         this.running = true
@@ -138,6 +149,10 @@ class Session {
                 observer, 'dataReady:', $.NSFileHandleDataAvailableNotification, this.reader)
             this.reader.waitForDataInBackgroundAndNotify
         }
+    }
+
+    append(text) {
+        this.output = (this.output + text).slice(-128000)
     }
 
     read() {
@@ -159,7 +174,7 @@ class Session {
             text = $.NSString.alloc.initWithDataEncoding(this.pending, $.NSISOLatin1StringEncoding).js
             this.pending = $.NSMutableData.new
         }
-        this.output = (this.output + text).slice(-128000)
+        this.append(text)
         if (!eof) {
             this.reader.waitForDataInBackgroundAndNotify
         } else {

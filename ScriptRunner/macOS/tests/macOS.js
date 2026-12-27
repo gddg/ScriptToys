@@ -1,4 +1,4 @@
-// Run with osascript -l JavaScript tests/macOS.js from ScriptRunner.
+// Run with osascript -l JavaScript macOS/tests/macOS.js from ScriptRunner.
 ObjC.import('AppKit')
 
 function test() {
@@ -27,16 +27,18 @@ function test() {
         tmp.stringByAppendingPathComponent('macOS'), true, $({}), null), '临时目录')
     try {
         check(fm.changeCurrentDirectoryPath(tmp), '切换目录')
-        const task = {title: '示例', scriptPath: 'example.ps1', macOSScriptPath: 'example.sh'}
+        check(fm.createDirectoryAtPathWithIntermediateDirectoriesAttributesError(
+            'Windows', true, $({}), null), '配置目录')
+        const task = {title: '示例', scriptPath: '../example.ps1', macOSScriptPath: '../example.sh'}
         const config = JSON.stringify({
             ui: {outputEncoding: 936, macOSOutputEncoding: 'UTF-8'},
             longRunning: [{...task, autoStart: true}, task],
             oneTime: [{scriptPath: '"test script.sh" "a b"'}, {scriptPath: '/bin/echo'}]
         })
         write('macOS/ui.js', ui)
-        write('config.json', config)
+        write(configPath, config)
         write('example.sh', 'echo 定时任务; sleep 60')
-        write('test script.sh', "printf '%s' \"$1\"; printf '\\344' >&2; sleep 0.2; printf '\\270\\255'; exit 7")
+        write('Windows/test script.sh', "printf '%s' \"$1\"; printf '\\344' >&2; sleep 0.2; printf '\\270\\255'; exit 7")
         setupWindow()
         tick()
         check(jobs.length === 4 && sessions.size === 1, '配置或自动启动失败 ' + warning.stringValue.js)
@@ -78,20 +80,51 @@ function test() {
             check(!warning.hidden && view === good, '错误 UI 回滚')
         }
         write('macOS/ui.js', ui)
-        write('config.json', '{')
+        write(configPath, '{')
         nextCheck = 0
         tick()
         check(!warning.hidden && view === good && jobs.length === 4, '错误配置回滚')
-        write('config.json', config.replace('示例', '新名称'))
-        waitFor(() => warning.hidden && jobs[0].title === '新名称')
+        const removed = JSON.stringify({...JSON.parse(config), longRunning: []})
+        write(configPath, removed)
+        waitFor(() => warning.hidden && jobs.length === 2)
         check(first.task.running && first.task.processIdentifier === pid && sessions.size === 2, '进程保留')
-        modelFor(jobs).tabs[0].select()
-        dirty = true
-        tick()
-        check(view.log.string.js === first.output, '切换输出')
-        modelFor(jobs).current.click()
+        const retired = modelFor(jobs).retired
+        check(retired.length === 1 && retired[0].pid === pid, '只列出已移除且仍在运行的任务')
+        write(configPath, config)
+        waitFor(() => jobs.length === 4)
+        check(!modelFor(jobs).retired.length && first.task.processIdentifier === pid, '恢复配置时复用进程')
+        write(configPath, removed)
+        waitFor(() => jobs.length === 2)
+        const rows = view.tasks.documentView.subviews
+        let stopButton
+        for (let i = 0; i < Number(rows.count); i++) {
+            const control = rows.objectAtIndex(i)
+            if (control.isKindOfClass($.NSButton) && control.title.js === '停止') stopButton = control
+        }
+        check(stopButton, '已移除的任务提供停止按钮')
+        stopButton.performClick(null)
         waitFor(() => !first.running)
-        check(first.status === '已停止', '停止已移除任务')
+        check(first.status === '已停止' && !modelFor(jobs).retired.length, '停止后清理分组')
+        check(selected === manual.job.id, '停止其他任务时保留当前标签')
+        modelFor(jobs).current.click()
+        tick()
+        waitFor(() => !sessions.get(selected).running)
+        check(/^a b中\n--- 新一轮运行: \d{4}-\d\d-\d\d \d\d:\d\d:\d\d ---\na b中$/.test(view.log.string.js),
+            '无换行的历史记录与新一轮输出分行显示')
+        write(configPath, config)
+        waitFor(() => jobs.length === 4)
+        toggle(jobs[0])
+        tick()
+        waitFor(() => view.log.string.js.endsWith('---\n定时任务\n'))
+        check(view.log.string.js.startsWith(first.output + '--- 新一轮运行: '), '定时任务重启保留历史')
+        toggle(jobs[0])
+        waitFor(() => !sessions.get(selected).running)
+        modelFor(jobs).tabs[0].close()
+        toggle(jobs[0])
+        tick()
+        waitFor(() => view.log.string.js === first.output)
+        toggle(jobs[0])
+        waitFor(() => !sessions.get(selected).running)
         write('no-permission', 'echo 1')
         write('invalid-interpreter', '#!/missing-interpreter\n')
         check(fm.setAttributesOfItemAtPathError({NSFilePosixPermissions: 0o700}, 'invalid-interpreter', null),

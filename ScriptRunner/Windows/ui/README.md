@@ -25,8 +25,8 @@
 
 窗口主体以及 `main_ui.ps1` 中编译的辅助类型不会热更新，修改它们需要重启界面。已经执行的任务脚本也不会因修改 UI 方法而重新启动。输出标签的旧版结构会在下次刷新时原地迁移，并保留原文本框与运行任务；不支持安全迁移的结构会拒绝本次刷新并提示警告。输出标签会在标题旁以彩色圆点指示状态，并在快捷操作后显示详细状态。
 
-在项目目录运行热更新测试：
+在 `ScriptRunner\Windows` 目录运行热更新测试：
 
 ```powershell
-pwsh -NoProfile -STA -File tests\ui_hot_reload.ps1
+pwsh -NoProfile -STA -File .\tests\ui_hot_reload.ps1
 ```

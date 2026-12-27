@@ -7,6 +7,7 @@ function readSource(path) {
 }
 
 const { parseConfig, Session } = new Function(readSource('macOS/tasks.js'))()
+const configPath = 'Windows/config.json'
 const app = $.NSApplication.sharedApplication
 const sessions = new Map()
 let window, observer, timer, warning, view, render
@@ -23,7 +24,7 @@ function toggle(job) {
         current.stop()
     } else {
         if (!job.continuous && manualBusy()) return
-        sessions.set(job.id, new Session(job, observer))
+        sessions.set(job.id, new Session(job, observer, current?.output))
     }
     selected = job.id
     dirty = true
@@ -42,6 +43,16 @@ function showOutput() {
 
 function modelFor(items) {
     const busy = manualBusy()
+    const configured = new Set(items.map(job => job.id))
+    const retired = []
+    for (const [id, session] of sessions) {
+        if (!session.running || configured.has(id)) continue
+        retired.push({
+            title: session.job.title, pid: session.task.processIdentifier,
+            status: session.status, stopping: !!session.deadline,
+            stop() { session.stop() }
+        })
+    }
     function action(job) {
         const session = sessions.get(job.id)
         const running = session && session.running
@@ -65,13 +76,13 @@ function modelFor(items) {
     const active = sessions.get(selected)
     const current = items.find(job => job.id === selected)
     return {
-        jobs: items.map(action), tabs, expanded, follow, dark: isDark(),
+        jobs: items.map(action), retired, tabs, expanded, follow, dark: isDark(),
         current: current ? action(current) : (active && active.running ? action(active.job) : null),
         status: active ? active.status : '',
         collapse() { expanded = !expanded },
         toggleFollow() { follow = !follow },
         reveal() {
-            const path = $.NSFileManager.defaultManager.currentDirectoryPath.stringByAppendingPathComponent('config.json')
+            const path = $.NSFileManager.defaultManager.currentDirectoryPath.stringByAppendingPathComponent(configPath)
             $.NSWorkspace.sharedWorkspace.selectFileInFileViewerRootedAtPath(path, '')
         }
     }
@@ -127,7 +138,7 @@ function reload() {
     let source, config
     try {
         source = readSource('macOS/ui.js')
-        config = readSource('config.json')
+        config = readSource(configPath)
     } catch (error) {
         lastConfig = null
         throw error
@@ -135,7 +146,7 @@ function reload() {
     if (source === lastSource && config === lastConfig) return
     lastSource = source
     lastConfig = config
-    const items = parseConfig(config)
+    const items = parseConfig(config, $(configPath).stringByDeletingLastPathComponent)
     const factory = new Function('model', 'width', 'height', 'target', 'actions', source)
     const first = !render
     install(factory, items)

@@ -9,16 +9,16 @@
             "title": "定时任务",
             "displayName": "启动定时任务",
             "stopDisplayName": "停止定时任务",
-            "scriptPath": "scripts/ScheduledTask.ps1",
-            "macOSScriptPath": "scripts/ScheduledTask.sh",
+            "scriptPath": "../scripts/ScheduledTask.ps1",
+            "macOSScriptPath": "../scripts/ScheduledTask.sh",
             "autoStart": true
         },
         {
             "title": "定时任务",
             "displayName": "启动定时任务",
             "stopDisplayName": "停止定时任务",
-            "scriptPath": "scripts/ScheduledTask.ps1",
-            "macOSScriptPath": "scripts/ScheduledTask.sh",
+            "scriptPath": "../scripts/ScheduledTask.ps1",
+            "macOSScriptPath": "../scripts/ScheduledTask.sh",
             "autoStart": false
         }
     ],
@@ -26,20 +26,20 @@
         {
             "title": "手动任务",
             "displayName": "执行任务",
-            "scriptPath": "scripts/Task.ps1",
-            "macOSScriptPath": "scripts/Task.sh"
+            "scriptPath": "../scripts/Task.ps1",
+            "macOSScriptPath": "../scripts/Task.sh"
         },
         {
             "title": "手动任务",
             "displayName": "执行任务",
-            "scriptPath": "scripts/Task.ps1",
-            "macOSScriptPath": "scripts/Task.sh"
+            "scriptPath": "../scripts/Task.ps1",
+            "macOSScriptPath": "../scripts/Task.sh"
         },
         {
             "title": "手动任务2",
             "displayName": "执行任务",
-            "scriptPath": "scripts/Task.ps1",
-            "macOSScriptPath": "scripts/Task.sh"
+            "scriptPath": "../scripts/Task.ps1",
+            "macOSScriptPath": "../scripts/Task.sh"
         }
     ]
 }
