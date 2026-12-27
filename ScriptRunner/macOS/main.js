@@ -18,20 +18,30 @@ let follow = true
 let lastSource, lastConfig, nextCheck = 0
 let dirty = false
 
+function outputKey(job) {
+    return job.continuous ? job.id : 'oneTime:' + job.title
+}
+
+function runningManual() {
+    return Array.from(sessions.values()).find(s => s.running && !s.job.continuous)
+}
+
 function toggle(job) {
-    const current = sessions.get(job.id)
+    const manual = !job.continuous && runningManual()
+    if (manual && manual.job.id !== job.id) return
+    // A running task can change groups on reload. Stop it in its original tab.
+    const key = outputKey(manual ? manual.job : job)
+    const current = sessions.get(key)
     if (current && current.running) {
         current.stop()
     } else {
-        if (!job.continuous && manualBusy()) return
-        sessions.set(job.id, new Session(job, observer, current?.output))
+        const next = new Session(job, observer, current?.output)
+        next.previousStatuses = current?.previousStatuses ?? new Map()
+        if (current) next.previousStatuses.set(current.job.id, current.status)
+        sessions.set(key, next)
     }
-    selected = job.id
+    selected = key
     dirty = true
-}
-
-function manualBusy() {
-    return Array.from(sessions.values()).some(s => s.running && !s.job.continuous)
 }
 
 function showOutput() {
@@ -42,11 +52,11 @@ function showOutput() {
 }
 
 function modelFor(items) {
-    const busy = manualBusy()
+    const manual = runningManual()
     const configured = new Set(items.map(job => job.id))
     const retired = []
-    for (const [id, session] of sessions) {
-        if (!session.running || configured.has(id)) continue
+    for (const session of sessions.values()) {
+        if (!session.running || configured.has(session.job.id)) continue
         retired.push({
             title: session.job.title, pid: session.task.processIdentifier,
             status: session.status, stopping: !!session.deadline,
@@ -54,13 +64,15 @@ function modelFor(items) {
         })
     }
     function action(job) {
-        const session = sessions.get(job.id)
-        const running = session && session.running
+        const session = manual?.job.id === job.id ? manual : sessions.get(outputKey(job))
+        const latest = session?.job.id === job.id
+        const running = latest && session.running
+        const status = latest ? session.status : session?.previousStatuses.get(job.id)
         return {
             title: job.title, continuous: job.continuous, path: job.argv.join(' '),
             label: running ? job.stop : job.name,
-            status: session ? session.status : (job.continuous ? '已停止' : ''),
-            running: !!running, disabled: running ? !!session.deadline : (!job.continuous && busy),
+            status: status ?? (job.continuous ? '已停止' : ''),
+            running, disabled: running ? !!session.deadline : (!job.continuous && !!manual),
             click: () => toggle(job)
         }
     }
@@ -68,16 +80,22 @@ function modelFor(items) {
         title: session.job.title, active: id === selected, running: session.running, status: session.status,
         select() { selected = id },
         close() {
-            if (session.running) return
+            if (session.running || sessions.get(id) !== session) return
             sessions.delete(id)
             if (id === selected) selected = Array.from(sessions.keys()).pop() || null
         }
     }))
     const active = sessions.get(selected)
-    const current = items.find(job => job.id === selected)
+    const groups = new Map()
+    for (const job of items) {
+        const key = outputKey(job)
+        if (!groups.has(key)) groups.set(key, [])
+        groups.get(key).push(action(job))
+    }
+    const current = (groups.get(selected) || []).slice()
+    if (active?.running && !current.some(job => job.running)) current.unshift(action(active.job))
     return {
-        jobs: items.map(action), retired, tabs, expanded, follow, dark: isDark(),
-        current: current ? action(current) : (active && active.running ? action(active.job) : null),
+        groups: Array.from(groups.values()), current, retired, tabs, expanded, follow, dark: isDark(),
         status: active ? active.status : '',
         collapse() { expanded = !expanded },
         toggleFollow() { follow = !follow },

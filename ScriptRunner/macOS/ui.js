@@ -54,14 +54,19 @@ function button(parent, title, frame, click) {
     return control
 }
 
-function action(parent, job, x, y, available) {
+function actionButton(parent, job, x, y, maxWidth) {
     const fill = job.running ? stop : (job.continuous ? start : surface)
-    const w = Math.min(available - 115, Math.max(80, 12 + labelWidth(job.label)))
+    const w = Math.min(maxWidth, Math.max(80, 12 + labelWidth(job.label)))
     const frame = rect(x, y, w, 27)
     box(parent, frame, fill, outline)
     const control = button(parent, job.label, frame, job.click)
     control.enabled = !job.disabled
     control.toolTip = job.path
+    return w
+}
+
+function action(parent, job, x, y, available) {
+    const w = actionButton(parent, job, x, y, available - 115)
     if (job.status) {
         label(parent, '状态: ' + job.status, rect(x + w + 14, y + 4, available - w - 14, 19))
     }
@@ -115,19 +120,10 @@ const headerY = top - 49
 if (model.expanded) {
     box(content, rect(inset, split, padded, headerY - split + 6), panel, border)
     tasks = scroll(rect(inset + 2, split + 2, padded - 4, headerY - split - 2))
-    const groups = []
-    const manual = new Map()
-    for (const job of model.jobs) {
-        if (job.continuous) groups.push([job])
-        else {
-            if (!manual.has(job.title)) manual.set(job.title, [])
-            manual.get(job.title).push(job)
-        }
-    }
-    groups.push(...manual.values())
+    const groups = model.groups
     const retired = model.retired || []
     const retiredHeight = retired.length ? 77 + retired.length * 36 : 0
-    const total = groups.length * 77 + model.jobs.length * 36 + retiredHeight
+    const total = groups.reduce((height, group) => height + 77 + group.length * 36, retiredHeight)
     let y = Math.max(total, tasks.contentSize.height)
     const list = $.NSView.alloc.initWithFrame(rect(0, 0, tasks.contentSize.width, y))
     tasks.documentView = list
@@ -183,8 +179,17 @@ if (hasOutput) {
     if (activeTab) activeTab.scrollRectToVisible(activeTab.bounds)
 
     box(content, rect(inset, 0, padded, bar - 34), panel, border)
-    if (model.current) action(content, model.current, inset + 10, bar - 68, padded - 140)
-    else label(content, '状态: ' + model.status, rect(inset + 10, bar - 64, padded - 140, 19))
+    const shortcuts = scroll(rect(inset + 10, bar - 73, padded - 140, 35), true)
+    const row = $.NSView.alloc.initWithFrame(rect(0, 0, shortcuts.contentSize.width, 35))
+    shortcuts.documentView = row
+    let offset = 0
+    for (const job of model.current) {
+        offset += actionButton(row, job, offset, 5, shortcuts.contentSize.width - 115) + 10
+    }
+    const status = '状态: ' + model.status
+    const statusWidth = labelWidth(status) + 4
+    label(row, status, rect(offset, 9, statusWidth, 19))
+    row.setFrameSize($.NSMakeSize(Math.max(shortcuts.contentSize.width, offset + statusWidth), 35))
     const follow = $.NSButton.checkboxWithTitleTargetAction('自动滚动', target, 'clicked:')
     follow.frame = rect(width - 113, bar - 67, 94, 25)
     follow.tag = actions.push(model.toggleFollow) - 1

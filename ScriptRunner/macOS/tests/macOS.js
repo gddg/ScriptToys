@@ -31,7 +31,10 @@ function test() {
         const config = JSON.stringify({
             ui: {outputEncoding: 'UTF-8'},
             longRunning: [{...task, autoStart: true}, task],
-            oneTime: [{scriptPath: '"test script.sh" "a b"'}, {scriptPath: '/bin/echo'}]
+            oneTime: [
+                {title: '手动任务', scriptPath: '"test script.sh" "a b"'},
+                {title: '手动任务', scriptPath: '/bin/echo 第二项'}
+            ]
         })
         write('macOS/ui.js', ui)
         write('macOS/config.json', config)
@@ -63,23 +66,26 @@ function test() {
         tick()
         check(view.tasks && first.task.running, '展开后保留运行状态')
         check(jobs[0].id !== jobs[1].id, '重复任务标识')
-        const controls = view.tasks.documentView.subviews
-        let manualButton
-        for (let i = 0; i < Number(controls.count); i++) {
-            const control = controls.objectAtIndex(i)
-            if (control.isKindOfClass($.NSButton) && control.title.js === 'test script.sh') manualButton = control
+        check(modelFor(jobs).groups.length === 3, '同名定时任务独立分组')
+        function manualButton(title) {
+            const controls = view.tasks.documentView.subviews
+            for (let i = 0; i < Number(controls.count); i++) {
+                const control = controls.objectAtIndex(i)
+                if (control.isKindOfClass($.NSButton) && control.title.js === title) return control
+            }
+            throw Error('缺少手动任务按钮 ' + title)
         }
-        check(manualButton, '手动任务按钮')
-        manualButton.performClick(null)
+        manualButton('test script.sh').performClick(null)
         tick()
         const manual = sessions.get(selected)
-        check(manual !== first && manualBusy(), '手动任务启动')
+        check(manual !== first && runningManual() === manual, '手动任务启动')
+        check(!manualButton('echo').enabled && !modelFor(jobs).retired.length, '同组其他任务禁用')
         waitFor(() => !manual.running)
         check(manual.output === 'a b中' && manual.status === '退出码 7', '分段输出 ' + manual.output)
 
         write('macOS/ui.js', ui.replace('任务操作', '热重载成功'))
         waitFor(() => view.header.title.js.includes('热重载成功'))
-        check(view.log.string.js === manual.output && selected === manual.job.id, '输出和标签保留')
+        check(view.log.string.js === manual.output && sessions.get(selected) === manual, '输出和标签保留')
         const good = view
         for (const broken of ['return {', 'throw Error("构建失败")', 'return {}']) {
             write('macOS/ui.js', broken)
@@ -113,12 +119,22 @@ function test() {
         stopButton.performClick(null)
         waitFor(() => !first.running)
         check(first.status === '已停止' && !modelFor(jobs).retired.length, '停止后清理分组')
-        check(selected === manual.job.id, '停止其他任务时保留当前标签')
-        modelFor(jobs).current.click()
+        check(sessions.get(selected) === manual, '停止其他任务时保留当前标签')
+        modelFor(jobs).current[0].click()
         tick()
         waitFor(() => !sessions.get(selected).running)
         check(/^a b中\n--- 新一轮运行: \d{4}-\d\d-\d\d \d\d:\d\d:\d\d ---\na b中$/.test(view.log.string.js),
             '无换行的历史记录与新一轮输出分行显示')
+        const history = view.log.string.js
+        manualButton('echo').performClick(null)
+        tick()
+        waitFor(() => !sessions.get(selected).running)
+        const group = modelFor(jobs)
+        check(group.tabs.length === 2 && group.tabs[1].active, '同组任务复用输出标签')
+        check(view.log.string.js.startsWith(history + '\n--- 新一轮运行: ') &&
+            view.log.string.js.endsWith('---\n第二项\n'), '同组任务保留历史')
+        check(group.current[0].status === '退出码 7' && group.current[1].status === '已完成', '任务状态独立')
+        group.tabs[1].close()
         write(configPath, config)
         waitFor(() => jobs.length === 4)
         toggle(jobs[0])
@@ -148,7 +164,7 @@ function test() {
         }
         toggle(jobs[3])
         waitFor(() => !sessions.get(selected).running)
-        check(sessions.get(selected).status === '已完成', '失败后执行新任务')
+        check(sessions.get(selected).status === '已完成' && view.log.string.js === '第二项\n', '关闭标签后重新执行')
         console.log('macOS UI 热重载与任务测试通过')
     } finally {
         shutdown()

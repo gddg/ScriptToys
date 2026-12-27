@@ -31,10 +31,8 @@ function commandFor(item, directory) {
     }
     if (word !== null) args.push(word)
     if (escaped || quote || !args[0]) throw Error('scriptPath 格式错误 ' + input)
-    // Accept overrides in older configurations copied into the macOS directory.
-    const script = args.shift()
-    const path = item.macOSScriptPath ?? script
-    if (typeof path !== 'string' || !path.trim() || path.includes('\0')) throw Error('脚本路径无效')
+    const path = args.shift()
+    if (!path.trim()) throw Error('脚本路径无效')
     const file = $(path).stringByStandardizingPath
     const absolute = file.isAbsolutePath ? file.js : directory.stringByAppendingPathComponent(file).stringByStandardizingPath.js
     const interpreters = new Map([
@@ -46,7 +44,7 @@ function commandFor(item, directory) {
 }
 
 function encodingFor(options, fallback) {
-    const name = options.macOSOutputEncoding ?? options.outputEncoding
+    const name = options.outputEncoding
     if (name == null) return fallback
     const code = /^\d+$/.test(name)
         ? $.CFStringConvertWindowsCodepageToEncoding(Number(name))
