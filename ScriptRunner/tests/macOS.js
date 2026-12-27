@@ -1,0 +1,113 @@
+// Run with osascript -l JavaScript tests/macOS.js from ScriptRunner.
+ObjC.import('AppKit')
+
+function test() {
+    function check(condition, message) {
+        if (!condition) throw Error(message)
+    }
+
+    function write(path, value) {
+        check($(value).writeToFileAtomicallyEncodingError(path, true, $.NSUTF8StringEncoding, null), path)
+    }
+
+    function waitFor(condition) {
+        const deadline = Date.now() + 5000
+        while (!condition()) {
+            check(Date.now() < deadline, '超时 ' + condition)
+            $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.03))
+            tick()
+        }
+    }
+
+    const ui = readSource('macOS/ui.js')
+    const fm = $.NSFileManager.defaultManager
+    const root = fm.currentDirectoryPath
+    const tmp = $.NSTemporaryDirectory().stringByAppendingPathComponent($.NSUUID.UUID.UUIDString)
+    check(fm.createDirectoryAtPathWithIntermediateDirectoriesAttributesError(
+        tmp.stringByAppendingPathComponent('macOS'), true, $({}), null), '临时目录')
+    try {
+        check(fm.changeCurrentDirectoryPath(tmp), '切换目录')
+        const task = {title: '示例', scriptPath: 'example.ps1', macOSScriptPath: 'example.sh'}
+        const config = JSON.stringify({
+            ui: {outputEncoding: 936, macOSOutputEncoding: 'UTF-8'},
+            longRunning: [{...task, autoStart: true}, task],
+            oneTime: [{scriptPath: '"test script.sh" "a b"'}, {scriptPath: '/bin/echo'}]
+        })
+        write('macOS/ui.js', ui)
+        write('config.json', config)
+        write('example.sh', 'echo 定时任务; sleep 60')
+        write('test script.sh', "printf '%s' \"$1\"; printf '\\344' >&2; sleep 0.2; printf '\\270\\255'; exit 7")
+        setupWindow()
+        tick()
+        check(jobs.length === 4 && sessions.size === 1, '配置或自动启动失败 ' + warning.stringValue.js)
+        const first = sessions.get(selected)
+        const pid = first.task.processIdentifier
+        waitFor(() => view.log.string.js.includes('定时任务'))
+        check(jobs[0].id !== jobs[1].id, '重复任务标识')
+        const controls = view.tasks.documentView.subviews
+        let manualButton
+        for (let i = 0; i < Number(controls.count); i++) {
+            const control = controls.objectAtIndex(i)
+            if (control.isKindOfClass($.NSButton) && control.title.js === 'test script.sh') manualButton = control
+        }
+        check(manualButton, '手动任务按钮')
+        manualButton.performClick(null)
+        tick()
+        const manual = sessions.get(selected)
+        check(manual !== first && manualBusy(), '手动任务启动')
+        waitFor(() => !manual.running)
+        check(manual.output === 'a b中' && manual.status === '退出码 7', '分段输出 ' + manual.output)
+
+        write('macOS/ui.js', ui.replace('任务操作', '热重载成功'))
+        waitFor(() => view.root.subviews.firstObject.title.js.includes('热重载成功'))
+        check(view.log.string.js === manual.output && selected === manual.job.id, '输出和标签保留')
+        const good = view
+        for (const broken of ['return {', 'throw Error("构建失败")', 'return {}']) {
+            write('macOS/ui.js', broken)
+            nextCheck = 0
+            tick()
+            check(!warning.hidden && view === good, '错误 UI 回滚')
+        }
+        write('macOS/ui.js', ui)
+        write('config.json', '{')
+        nextCheck = 0
+        tick()
+        check(!warning.hidden && view === good && jobs.length === 4, '错误配置回滚')
+        write('config.json', config.replace('示例', '新名称'))
+        waitFor(() => warning.hidden && jobs[0].title === '新名称')
+        check(first.task.running && first.task.processIdentifier === pid && sessions.size === 2, '进程保留')
+        modelFor(jobs).tabs[0].select()
+        dirty = true
+        tick()
+        check(view.log.string.js === first.output, '切换输出')
+        modelFor(jobs).current.click()
+        waitFor(() => !first.running)
+        check(first.status === '已停止', '停止已移除任务')
+        write('no-permission', 'echo 1')
+        write('invalid-interpreter', '#!/missing-interpreter\n')
+        check(fm.setAttributesOfItemAtPathError({NSFilePosixPermissions: 0o700}, 'invalid-interpreter', null),
+            '设置测试文件权限')
+        check(fm.isExecutableFileAtPath('invalid-interpreter'), '测试文件可执行')
+        for (const scriptPath of ['missing-program', 'no-permission', 'macOS', 'invalid-interpreter']) {
+            const item = parseConfig(JSON.stringify({oneTime: [{scriptPath}]}))[0]
+            toggle(item)
+            tick()
+            const failed = sessions.get(selected)
+            check(!failed.running && view.log.string.js.includes(scriptPath) &&
+                failed.status === '启动失败', '启动失败提示 ' + scriptPath)
+        }
+        toggle(jobs[3])
+        waitFor(() => !sessions.get(selected).running)
+        check(sessions.get(selected).status === '已完成', '失败后执行新任务')
+        console.log('macOS UI 热重载与任务测试通过')
+    } finally {
+        shutdown()
+        fm.changeCurrentDirectoryPath(root)
+        fm.removeItemAtPathError(tmp, null)
+    }
+}
+
+function run() {
+    const main = $.NSString.stringWithContentsOfFileEncodingError('macOS/main.js', 4, null).js
+    new Function(main + '\n(' + test.toString() + ')()')()
+}

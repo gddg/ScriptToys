@@ -1,6 +1,6 @@
 # ScriptToys
 
-一个轻量脚本执行器，可将长时间运行的脚本与一次性脚本集中到一个紧凑窗口中。Windows 版使用 WPF 和 PowerShell 7，macOS 版使用 SwiftUI，两端共用 `ScriptRunner/config.json`。
+一个轻量脚本执行器，可将长时间运行的脚本与一次性脚本集中到一个紧凑窗口中。Windows 版使用 WPF 和 PowerShell 7，macOS 版使用系统自带的 JavaScript for Automation（JXA）和 AppKit，两端共用 `ScriptRunner/config.json`。
 
 ## 界面预览
 
@@ -17,21 +17,23 @@
 - 内置多标签输出面板，支持自动滚动、快捷操作和状态提示
 - Windows 支持 `.ps1`、`.bat`、`.cmd`、快捷方式及其他可执行文件
 - macOS 支持 `.sh`、`.bash`、`.zsh`、`.py`、`.ps1` 和可执行文件
-- 两端均支持任务配置热重载，校验失败时保留上一次有效配置。Windows 版还支持 UI 函数热重载
-- 无控制台窗口启动
+- 两端均支持任务配置和 UI 热重载，校验失败时保留上一次有效的界面与配置
 
-## macOS 构建与运行
+## macOS 运行
 
-使用 macOS 13 或更高版本，构建需要 Xcode 命令行工具（可运行 `xcode-select --install` 安装）。在仓库根目录执行：
+在访达中双击 [ScriptRunner/main_gui.command](ScriptRunner/main_gui.command) 即可打开原生窗口。首次运行也无需编译、安装 Xcode 或 Node.js。访达会同时打开一个终端窗口。也可在仓库根目录执行：
 
 ```sh
-./ScriptRunner/build-mac.command
-open ScriptRunner/ScriptToys.app
+./ScriptRunner/main_gui.command
 ```
 
-也可在访达中双击 `build-mac.command` 构建，之后直接双击 `ScriptToys.app`。请将应用、`config.json` 和 `scripts` 放在同一目录。修改 Swift 源码后，退出应用并重新构建。
-
 示例使用系统自带的 Shell。第一个定时任务随应用启动，在运行期间每天本地时间 18:00 执行 `Task.sh`。关闭窗口会退出应用并停止运行中的任务。运行 Python 或 PowerShell 脚本需安装对应的 `python3` 或 `pwsh`。
+
+### macOS 界面热重载
+
+运行时编辑 [macOS/ui.js](ScriptRunner/macOS/ui.js)，例如将按钮文字“任务操作”改为“我的任务”。保存后约一秒内生效。界面脚本可修改布局、样式、控件和点击处理，返回 `{ root, tasks, log }`。程序在新控件构建成功后替换原界面，保留任务进程、输出和当前标签。脚本语法、控件构建或配置校验出错时，窗口底部显示错误，修正并保存即可恢复。
+
+`macOS/main.js` 负责窗口、事件和热重载，`macOS/tasks.js` 负责配置解析与进程管理。修改这两个文件后重新双击启动。
 
 ## Windows 环境要求
 
@@ -110,8 +112,8 @@ ScriptRunner\
 ├── main_gui.vbs          # 无控制台窗口启动器
 ├── main_ui.ps1           # WPF 主窗口
 ├── config.json           # 任务与输出配置
-├── build-mac.command     # macOS 本机构建脚本
-├── macOS/                # SwiftUI 窗口与进程管理
+├── main_gui.command      # macOS 双击启动入口
+├── macOS/                # AppKit 窗口、可热重载界面和进程管理
 ├── scripts\              # 示例定时任务和手动任务
 ├── ui\                   # 可热重载的 UI 模块
 └── tests\                # UI 热重载测试
@@ -125,8 +127,8 @@ UI 模块约定与扩展方法见 [ScriptRunner/ui/README.md](ScriptRunner/ui/RE
 macOS（在仓库根目录执行）：
 
 ```sh
-swiftc ScriptRunner/macOS/Configuration.swift ScriptRunner/macOS/Runner.swift ScriptRunner/tests/macOS.swift -o /tmp/scripttoys-mac-tests
-/tmp/scripttoys-mac-tests
+cd ScriptRunner
+osascript -l JavaScript tests/macOS.js
 ```
 
 Windows：
