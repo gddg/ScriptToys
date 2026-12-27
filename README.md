@@ -1,10 +1,10 @@
 # ScriptToys
 
-一个基于 WPF 和 PowerShell 7 的轻量脚本执行器，可将长时间运行的脚本与一次性脚本集中到一个紧凑窗口中。
+一个轻量脚本执行器，可将长时间运行的脚本与一次性脚本集中到一个紧凑窗口中。Windows 版使用 WPF 和 PowerShell 7，macOS 版使用 SwiftUI，两端共用 `ScriptRunner/config.json`。
 
 ## 界面预览
 
-程序跟随 Windows 应用主题，并针对亮色和暗色主题提供适配。
+下图为 Windows 版，两端均支持系统亮色和暗色主题。
 
 | 亮色主题 | 暗色主题 |
 | --- | --- |
@@ -15,18 +15,31 @@
 - 通过 `config.json` 配置定时任务和手动任务
 - 启动、停止长时间运行的脚本，并显示实时状态
 - 内置多标签输出面板，支持自动滚动、快捷操作和状态提示
-- 支持 `.ps1`、`.bat`、`.cmd`、快捷方式及其他可执行文件
-- 运行时热重载任务配置和 UI 函数，非法更新会自动回滚
-- 窗口和控件跟随 Windows 亮色/暗色主题
+- Windows 支持 `.ps1`、`.bat`、`.cmd`、快捷方式及其他可执行文件
+- macOS 支持 `.sh`、`.bash`、`.zsh`、`.py`、`.ps1` 和可执行文件
+- 两端均支持任务配置热重载，校验失败时保留上一次有效配置。Windows 版还支持 UI 函数热重载
 - 无控制台窗口启动
 
-## 环境要求
+## macOS 构建与运行
+
+使用 macOS 13 或更高版本，构建需要 Xcode 命令行工具（可运行 `xcode-select --install` 安装）。在仓库根目录执行：
+
+```sh
+./ScriptRunner/build-mac.command
+open ScriptRunner/ScriptToys.app
+```
+
+也可在访达中双击 `build-mac.command` 构建，之后直接双击 `ScriptToys.app`。请将应用、`config.json` 和 `scripts` 放在同一目录。修改 Swift 源码后，退出应用并重新构建。
+
+示例使用系统自带的 Shell。第一个定时任务随应用启动，在运行期间每天本地时间 18:00 执行 `Task.sh`。关闭窗口会退出应用并停止运行中的任务。运行 Python 或 PowerShell 脚本需安装对应的 `python3` 或 `pwsh`。
+
+## Windows 环境要求
 
 - Windows 10/11
 - [PowerShell 7](https://aka.ms/powershell)
 - .NET Desktop Runtime（由 PowerShell 自带或系统安装）
 
-## 运行
+## Windows 运行
 
 进入项目目录后，可直接双击启动：
 
@@ -55,7 +68,8 @@ pwsh -NoProfile -File .\ScriptRunner\main_ui.ps1
 {
   "ui": {
     "useBuiltInOutput": true,
-    "outputEncoding": "GBK"
+    "outputEncoding": "GBK",
+    "macOSOutputEncoding": "UTF-8"
   },
   "longRunning": [
     {
@@ -63,6 +77,7 @@ pwsh -NoProfile -File .\ScriptRunner\main_ui.ps1
       "displayName": "启动定时任务",
       "stopDisplayName": "停止定时任务",
       "scriptPath": "scripts/ScheduledTask.ps1",
+      "macOSScriptPath": "scripts/ScheduledTask.sh",
       "autoStart": true
     }
   ],
@@ -70,7 +85,8 @@ pwsh -NoProfile -File .\ScriptRunner\main_ui.ps1
     {
       "title": "手动任务",
       "displayName": "执行任务",
-      "scriptPath": "scripts/Task.ps1"
+      "scriptPath": "scripts/Task.ps1",
+      "macOSScriptPath": "scripts/Task.sh"
     }
   ]
 }
@@ -80,8 +96,10 @@ pwsh -NoProfile -File .\ScriptRunner\main_ui.ps1
 - `oneTime`：显示为单次执行按钮，同名任务会自动归入一个分组。
 - `autoStart`：程序启动时自动执行长时间任务。
 - `scriptPath`：相对于 `ScriptRunner` 目录的脚本路径，也可包含命令行参数。
+- `macOSScriptPath`：可选，仅替换 Mac 上的脚本文件路径，参数仍从 `scriptPath` 读取。两端使用同一脚本时省略此项。共享相对路径使用 `/` 分隔，含空格的 `scriptPath` 文件名请用双引号包住。
 - `useBuiltInOutput`：为 `true` 时，在窗口内捕获并显示输出。
 - `outputEncoding`：设置子进程输出编码；中文 PowerShell 输出可使用 `GBK`。
+- `macOSOutputEncoding`：可选，指定 Mac 上的输出编码。任务级编码优先于 `ui` 全局编码，同一级优先使用 Mac 专用值。
 
 修改并保存配置后，运行中的界面会自动校验并应用更改。修改主窗口主体或窗口启动器需要重新启动程序。
 
@@ -92,6 +110,8 @@ ScriptRunner\
 ├── main_gui.vbs          # 无控制台窗口启动器
 ├── main_ui.ps1           # WPF 主窗口
 ├── config.json           # 任务与输出配置
+├── build-mac.command     # macOS 本机构建脚本
+├── macOS/                # SwiftUI 窗口与进程管理
 ├── scripts\              # 示例定时任务和手动任务
 ├── ui\                   # 可热重载的 UI 模块
 └── tests\                # UI 热重载测试
@@ -101,6 +121,15 @@ docs\screenshots\         # README 运行截图
 UI 模块约定与扩展方法见 [ScriptRunner/ui/README.md](ScriptRunner/ui/README.md)。
 
 ## 测试
+
+macOS（在仓库根目录执行）：
+
+```sh
+swiftc ScriptRunner/macOS/Configuration.swift ScriptRunner/macOS/Runner.swift ScriptRunner/tests/macOS.swift -o /tmp/scripttoys-mac-tests
+/tmp/scripttoys-mac-tests
+```
+
+Windows：
 
 ```powershell
 pwsh -NoProfile -STA -File .\ScriptRunner\tests\ui_hot_reload.ps1
