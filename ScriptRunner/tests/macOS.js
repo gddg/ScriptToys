@@ -43,6 +43,15 @@ function test() {
         const first = sessions.get(selected)
         const pid = first.task.processIdentifier
         waitFor(() => view.log.string.js.includes('定时任务'))
+        const visible = view.tasks.documentVisibleRect
+        check(Math.abs(visible.origin.y + visible.size.height - view.tasks.documentView.frame.size.height) < 1,
+            '首次加载应显示第一组任务')
+        view.header.performClick(null)
+        tick()
+        check(!view.tasks && view.log.string.js === first.output, '折叠后保留输出')
+        view.header.performClick(null)
+        tick()
+        check(view.tasks && first.task.running, '展开后保留运行状态')
         check(jobs[0].id !== jobs[1].id, '重复任务标识')
         const controls = view.tasks.documentView.subviews
         let manualButton
@@ -59,7 +68,7 @@ function test() {
         check(manual.output === 'a b中' && manual.status === '退出码 7', '分段输出 ' + manual.output)
 
         write('macOS/ui.js', ui.replace('任务操作', '热重载成功'))
-        waitFor(() => view.root.subviews.firstObject.title.js.includes('热重载成功'))
+        waitFor(() => view.header.title.js.includes('热重载成功'))
         check(view.log.string.js === manual.output && selected === manual.job.id, '输出和标签保留')
         const good = view
         for (const broken of ['return {', 'throw Error("构建失败")', 'return {}']) {

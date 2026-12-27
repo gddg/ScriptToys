@@ -1,55 +1,103 @@
-// Evaluated on every layout change. Save this file to replace the live window content.
+// AppKit uses bottom-left coordinates. The task list is laid out from its top edge.
 const rect = $.NSMakeRect
-const root = $.NSView.alloc.initWithFrame(rect(0, 21, width, height - 21))
 const top = height - 21
-const padded = width - 32
+const root = $.NSView.alloc.initWithFrame(rect(0, 0, width, height))
+const content = $.NSView.alloc.initWithFrame(rect(0, 21, width, top))
+const inset = 11
+const padded = width - 2 * inset
 const hasOutput = model.tabs.length > 0
 
-function label(parent, title, frame, heading = false) {
+function color(light, dark) {
+    const hex = model.dark ? dark : light
+    return $.NSColor.colorWithSRGBRedGreenBlueAlpha(
+        (hex >> 16) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255, 1)
+}
+
+const canvas = color(0xf3f3f3, 0x202020)
+const panel = color(0xf6f6f6, 0x262626)
+const surface = color(0xfbfbfb, 0x2c2c2c)
+const border = color(0xdfdfdf, 0x1c1c1c)
+const outline = color(0xd8d8d8, 0x414141)
+const start = color(0xdcebdd, 0x306b48)
+const stop = color(0xf1dede, 0x7c3434)
+
+function box(parent, frame, fill, stroke = null, radius = 5) {
+    const shape = $.NSBox.alloc.initWithFrame(frame)
+    shape.boxType = $.NSBoxCustom
+    shape.titlePosition = $.NSNoTitle
+    shape.fillColor = fill
+    shape.borderWidth = stroke ? 1 : 0
+    shape.borderColor = stroke || $.NSColor.clearColor
+    shape.cornerRadius = radius
+    parent.addSubview(shape)
+}
+
+function label(parent, title, frame, size = 13) {
     const field = $.NSTextField.labelWithString(title)
+    field.font = $.NSFont.systemFontOfSize(size)
     field.frame = frame
     field.lineBreakMode = $.NSLineBreakByTruncatingTail
-    if (heading) field.font = $.NSFont.boldSystemFontOfSize(15)
-    else field.textColor = $.NSColor.secondaryLabelColor
     parent.addSubview(field)
     return field
 }
 
 function button(parent, title, frame, click) {
     const control = $.NSButton.buttonWithTitleTargetAction(title, target, 'clicked:')
+    control.bordered = false
+    control.contentTintColor = $.NSColor.labelColor
+    control.font = $.NSFont.systemFontOfSize(13)
     control.frame = frame
     control.tag = actions.push(click) - 1
-    control.bezelStyle = $.NSBezelStyleRounded
     control.lineBreakMode = $.NSLineBreakByTruncatingTail
     control.toolTip = title
     parent.addSubview(control)
     return control
 }
 
-function action(parent, job, x, y, w) {
-    const control = button(parent, job.label, rect(x, y, w, 32), job.click)
+function action(parent, job, x, y, available) {
+    const fill = job.running ? stop : (job.continuous ? start : surface)
+    const w = Math.min(available - 115, Math.max(80, 12 + labelWidth(job.label)))
+    const frame = rect(x, y, w, 27)
+    box(parent, frame, fill, outline)
+    const control = button(parent, job.label, frame, job.click)
     control.enabled = !job.disabled
     control.toolTip = job.path
-    if (job.running) control.contentTintColor = $.NSColor.systemRedColor
+    if (job.status) {
+        label(parent, '状态: ' + job.status, rect(x + w + 14, y + 4, available - w - 14, 19))
+    }
+}
+
+function labelWidth(title) {
+    return Math.ceil($.NSTextField.labelWithString(title).fittingSize.width)
 }
 
 function scroll(frame, horizontal = false) {
     const area = $.NSScrollView.alloc.initWithFrame(frame)
+    area.scrollerStyle = $.NSScrollerStyleOverlay
     area.hasHorizontalScroller = horizontal
     area.hasVerticalScroller = !horizontal
     area.autohidesScrollers = true
     area.drawsBackground = false
-    root.addSubview(area)
+    content.addSubview(area)
     return area
 }
 
-button(root, (model.expanded ? '▾  ' : '▸  ') + '任务操作', rect(10, top - 40, 116, 32), model.collapse)
-button(root, '显示配置', rect(width - 116, top - 40, 106, 32), model.reveal)
+function icon(parent, name, title, frame, click) {
+    const control = button(parent, '', frame, click)
+    control.image = $.NSImage.imageWithSystemSymbolNameAccessibilityDescription(name, title)
+    control.imagePosition = $.NSImageOnly
+    control.toolTip = title
+    return control
+}
 
+box(root, root.bounds, canvas, null, 0)
+root.addSubview(content)
 let tasks, log
-const split = hasOutput ? Math.round(top * 0.46) : 0
+const split = hasOutput ? Math.max(158, Math.round(top * 0.34)) : 0
+const headerY = top - 49
 if (model.expanded) {
-    tasks = scroll(rect(16, split + 6, padded, top - split - 52))
+    box(content, rect(inset, split, padded, headerY - split + 6), panel, border)
+    tasks = scroll(rect(inset + 2, split + 2, padded - 4, headerY - split - 2))
     const groups = []
     const manual = new Map()
     for (const job of model.jobs) {
@@ -60,58 +108,74 @@ if (model.expanded) {
         }
     }
     groups.push(...manual.values())
-    const total = groups.length * 37 + model.jobs.length * 34
+    const total = groups.length * 77 + model.jobs.length * 36
     let y = Math.max(total, tasks.contentSize.height)
-    const list = $.NSView.alloc.initWithFrame(rect(0, 0, padded - 18, y))
+    const list = $.NSView.alloc.initWithFrame(rect(0, 0, tasks.contentSize.width, y))
     tasks.documentView = list
     for (const group of groups) {
-        y -= 28
-        label(list, group[0].title, rect(2, y, padded - 28, 22), true)
+        y -= 44
+        label(list, group[0].title, rect(9, y, padded - 36, 29), 21)
+        y -= 11
         for (const job of group) {
-            y -= 34
-            const w = Math.min(240, padded * 0.46)
-            action(list, job, 0, y, w)
-            const status = label(list, job.status, rect(w + 10, y + 7, padded - w - 32, 19))
-            if (job.running) status.textColor = $.NSColor.systemGreenColor
+            y -= 36
+            action(list, job, 20, y, padded - 52)
         }
-        y -= 9
+        y -= 22
     }
-    tasks.contentView.scrollToPoint($.NSMakePoint(0, Math.max(0, total - tasks.contentSize.height)))
 }
 
-if (hasOutput) {
-    const bar = model.expanded ? split : top - 44
-    const tabs = scroll(rect(14, bar - 42, padded, 42), true)
-    const tabWidth = 160
-    const strip = $.NSView.alloc.initWithFrame(rect(0, 0, tabWidth * model.tabs.length, 30))
-    tabs.documentView = strip
-    model.tabs.forEach((tab, index) => {
-        const x = index * tabWidth
-        const title = (tab.running ? '●  ' : '') + tab.title
-        const control = button(strip, title, rect(x, 0, tab.running ? 158 : 126, 30), tab.select)
-        if (tab.active) {
-            control.bezelColor = $.NSColor.controlAccentColor
-            control.scrollRectToVisible(control.bounds)
-        }
-        if (!tab.running) button(strip, '×', rect(x + 122, 0, 36, 30), tab.close)
-    })
-    if (model.current) action(root, model.current, 10, bar - 76, 180)
-    label(root, model.status, rect(198, bar - 69, width - 340, 20))
-    const follow = button(root, '自动滚动', rect(width - 114, bar - 74, 104, 26), model.toggleFollow)
-    follow.setButtonType($.NSButtonTypeSwitch)
-    follow.state = model.follow ? 1 : 0
+box(content, rect(inset, headerY, padded, 39), surface, border)
+const header = button(content, '任务操作', rect(inset + 11, headerY, padded - 90, 39), model.collapse)
+header.alignment = $.NSTextAlignmentLeft
+icon(content, 'folder', '在访达中显示配置', rect(width - 85, headerY + 5, 32, 29), model.reveal)
+icon(content, model.expanded ? 'chevron.up' : 'chevron.down', model.expanded ? '收起' : '展开',
+     rect(width - 46, headerY + 5, 30, 29), model.collapse)
 
-    const output = scroll(rect(16, 0, padded, bar - 82))
-    output.drawsBackground = true
-    output.borderType = $.NSBezelBorder
+if (hasOutput) {
+    const bar = (model.expanded ? split : headerY) - 17
+    const tabs = scroll(rect(inset, bar - 35, padded, 35), true)
+    const strip = $.NSView.alloc.initWithFrame(rect(0, 0, padded, 35))
+    tabs.documentView = strip
+    let x = 0
+    let activeTab
+    for (const tab of model.tabs) {
+        const w = Math.min(220, labelWidth(tab.title) + 60)
+        if (tab.active) box(strip, rect(x, -6, w, 41), surface, border, 8)
+        const dot = tab.running ? $.NSColor.systemBlueColor :
+            (tab.status === '已完成' ? $.NSColor.systemGreenColor :
+                (tab.status === '已停止' ? $.NSColor.systemGrayColor : $.NSColor.systemRedColor))
+        box(strip, rect(x + 8, 12, 10, 10), dot)
+        const control = button(strip, tab.title, rect(x + 20, 1, w - 48, 33), tab.select)
+        control.toolTip = tab.title + ' · ' + tab.status
+        if (tab.active) activeTab = control
+        const close = icon(strip, 'xmark', '关闭标签', rect(x + w - 28, 7, 22, 21), tab.close)
+        close.enabled = !tab.running
+        x += w + 4
+    }
+    strip.setFrameSize($.NSMakeSize(Math.max(x, padded), 35))
+    if (activeTab) activeTab.scrollRectToVisible(activeTab.bounds)
+
+    box(content, rect(inset, 0, padded, bar - 34), panel, border)
+    if (model.current) action(content, model.current, inset + 10, bar - 68, padded - 140)
+    else label(content, '状态: ' + model.status, rect(inset + 10, bar - 64, padded - 140, 19))
+    const follow = $.NSButton.checkboxWithTitleTargetAction('自动滚动', target, 'clicked:')
+    follow.frame = rect(width - 113, bar - 67, 94, 25)
+    follow.tag = actions.push(model.toggleFollow) - 1
+    follow.state = model.follow ? 1 : 0
+    content.addSubview(follow)
+
+    box(content, rect(inset + 4, 4, padded - 8, bar - 82), surface, outline)
+    const output = scroll(rect(inset + 6, 6, padded - 12, bar - 86))
     log = $.NSTextView.alloc.initWithFrame(rect(0, 0, output.contentSize.width, output.contentSize.height))
     log.editable = false
     log.richText = false
+    log.backgroundColor = surface
+    log.textColor = $.NSColor.labelColor
     log.verticallyResizable = true
     log.autoresizingMask = $.NSViewWidthSizable
     log.textContainer.widthTracksTextView = true
-    log.textContainerInset = $.NSMakeSize(6, 7)
-    log.font = $.NSFont.monospacedSystemFontOfSizeWeight(13, 0)
+    log.textContainerInset = $.NSMakeSize(6, 6)
+    log.font = $.NSFont.monospacedSystemFontOfSizeWeight(12, 0)
     output.documentView = log
 }
-return { root, tasks, log }
+return { root, tasks, log, header }

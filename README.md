@@ -4,11 +4,10 @@
 
 ## 界面预览
 
-下图为 Windows 版，两端均支持系统亮色和暗色主题。
-
-| 亮色主题 | 暗色主题 |
-| --- | --- |
-| ![亮色主题](docs/screenshots/light.png) | ![暗色主题](docs/screenshots/dark.png) |
+| 平台 | 亮色主题 | 暗色主题 |
+| --- | --- | --- |
+| Windows | ![Windows 亮色主题](docs/screenshots/light.png) | ![Windows 暗色主题](docs/screenshots/dark.png) |
+| macOS | ![macOS 亮色主题](docs/screenshots/macos-light.png) | ![macOS 暗色主题](docs/screenshots/macos-dark.png) |
 
 ## 功能
 

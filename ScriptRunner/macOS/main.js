@@ -54,7 +54,7 @@ function modelFor(items) {
         }
     }
     const tabs = Array.from(sessions, ([id, session]) => ({
-        title: session.job.title, active: id === selected, running: session.running,
+        title: session.job.title, active: id === selected, running: session.running, status: session.status,
         select() { selected = id },
         close() {
             if (session.running) return
@@ -65,7 +65,7 @@ function modelFor(items) {
     const active = sessions.get(selected)
     const current = items.find(job => job.id === selected)
     return {
-        jobs: items.map(action), tabs, expanded, follow,
+        jobs: items.map(action), tabs, expanded, follow, dark: isDark(),
         current: current ? action(current) : (active && active.running ? action(active.job) : null),
         status: active ? active.status : '',
         collapse() { expanded = !expanded },
@@ -75,6 +75,10 @@ function modelFor(items) {
             $.NSWorkspace.sharedWorkspace.selectFileInFileViewerRootedAtPath(path, '')
         }
     }
+}
+
+function isDark() {
+    return /Dark/.test(window.effectiveAppearance.name.js)
 }
 
 // Prepare the entire replacement offscreen. Retain the previous tree and callbacks on error.
@@ -88,14 +92,22 @@ function install(factory, items) {
     }
     candidate.actions = actions
     candidate.size = size
-    if (view && view.tasks && candidate.tasks) {
-        const offset = view.tasks.documentView.frame.size.height - view.tasks.documentVisibleRect.origin.y
-        candidate.tasks.contentView.scrollToPoint($.NSMakePoint(0, candidate.tasks.documentView.frame.size.height - offset))
+    candidate.dark = isDark()
+    let offset = 0
+    if (view && view.tasks) {
+        const visible = view.tasks.documentVisibleRect
+        offset = view.tasks.documentView.frame.size.height - visible.origin.y - visible.size.height
     }
     if (view) window.contentView.replaceSubviewWith(view.root, candidate.root)
-    else window.contentView.addSubview(candidate.root)
+    else window.contentView.addSubviewPositionedRelativeTo(candidate.root, $.NSWindowBelow, warning)
     const previous = view
     view = candidate
+    if (view.tasks) {
+        const area = view.tasks
+        const limit = Math.max(0, area.documentView.frame.size.height - area.contentSize.height)
+        area.contentView.scrollToPoint($.NSMakePoint(0, Math.max(0, limit - offset)))
+        area.reflectScrolledClipView(area.contentView)
+    }
     showOutput()
     if (!follow && previous && previous.log && view.log && previous.selected === selected) {
         view.log.scrollPoint(previous.log.visibleRect.origin)
@@ -142,7 +154,7 @@ function tick() {
         try { reload() } catch (error) { report(error) }
     }
     const size = window.contentView.bounds.size
-    if (render && (dirty || size.width !== view.size.width || size.height !== view.size.height)) {
+    if (render && (dirty || isDark() !== view.dark || size.width !== view.size.width || size.height !== view.size.height)) {
         install(render, jobs)
     }
 }
@@ -199,7 +211,7 @@ function setupWindow() {
     const style = $.NSWindowStyleMaskTitled | $.NSWindowStyleMaskClosable |
         $.NSWindowStyleMaskResizable | $.NSWindowStyleMaskMiniaturizable
     window = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer(
-        $.NSMakeRect(0, 0, 680, 610), style, $.NSBackingStoreBuffered, false)
+        $.NSMakeRect(0, 0, 748, 530), style, $.NSBackingStoreBuffered, false)
     window.title = '脚本执行器'
     window.contentMinSize = $.NSMakeSize(500, 420)
     window.releasedWhenClosed = false
