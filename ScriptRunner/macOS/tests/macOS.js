@@ -27,24 +27,32 @@ function test() {
         tmp.stringByAppendingPathComponent('macOS'), true, $({}), null), '临时目录')
     try {
         check(fm.changeCurrentDirectoryPath(tmp), '切换目录')
-        check(fm.createDirectoryAtPathWithIntermediateDirectoriesAttributesError(
-            'Windows', true, $({}), null), '配置目录')
-        const task = {title: '示例', scriptPath: '../example.ps1', macOSScriptPath: '../example.sh'}
+        const task = {title: '示例', scriptPath: '../example.sh'}
         const config = JSON.stringify({
-            ui: {outputEncoding: 936, macOSOutputEncoding: 'UTF-8'},
+            ui: {outputEncoding: 'UTF-8'},
             longRunning: [{...task, autoStart: true}, task],
             oneTime: [{scriptPath: '"test script.sh" "a b"'}, {scriptPath: '/bin/echo'}]
         })
         write('macOS/ui.js', ui)
-        write(configPath, config)
+        write('macOS/config.json', config)
         write('example.sh', 'echo 定时任务; sleep 60')
-        write('Windows/test script.sh', "printf '%s' \"$1\"; printf '\\344' >&2; sleep 0.2; printf '\\270\\255'; exit 7")
+        write('macOS/test script.sh', "printf '%s' \"$1\"; printf '\\344' >&2; sleep 0.2; printf '\\270\\255'; exit 7")
         setupWindow()
         tick()
         check(jobs.length === 4 && sessions.size === 1, '配置或自动启动失败 ' + warning.stringValue.js)
         const first = sessions.get(selected)
         const pid = first.task.processIdentifier
         waitFor(() => view.log.string.js.includes('定时任务'))
+        check(fm.createDirectoryAtPathWithIntermediateDirectoriesAttributesError(
+            'Windows', true, $({}), null), '创建独立的 Windows 目录')
+        write('Windows/config.json', '{')
+        nextCheck = 0
+        tick()
+        check(warning.hidden && jobs.length === 4 && first.task.running, 'Windows 配置错误不影响 Mac')
+        write('Windows/config.json', '{"longRunning":[]}')
+        nextCheck = 0
+        tick()
+        check(jobs.length === 4 && !modelFor(jobs).retired.length, 'Mac 忽略 Windows 配置更新')
         const visible = view.tasks.documentVisibleRect
         check(Math.abs(visible.origin.y + visible.size.height - view.tasks.documentView.frame.size.height) < 1,
             '首次加载应显示第一组任务')

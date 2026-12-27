@@ -1,8 +1,7 @@
 {
     "ui": {
         "useBuiltInOutput": true,
-        "outputEncoding": "GBK",
-        "macOSOutputEncoding": "UTF-8"
+        "outputEncoding": "GBK"
     },
     "longRunning": [
         {
@@ -10,7 +9,6 @@
             "displayName": "启动定时任务",
             "stopDisplayName": "停止定时任务",
             "scriptPath": "../scripts/ScheduledTask.ps1",
-            "macOSScriptPath": "../scripts/ScheduledTask.sh",
             "autoStart": true
         },
         {
@@ -18,7 +16,6 @@
             "displayName": "启动定时任务",
             "stopDisplayName": "停止定时任务",
             "scriptPath": "../scripts/ScheduledTask.ps1",
-            "macOSScriptPath": "../scripts/ScheduledTask.sh",
             "autoStart": false
         }
     ],
@@ -26,20 +23,17 @@
         {
             "title": "手动任务",
             "displayName": "执行任务",
-            "scriptPath": "../scripts/Task.ps1",
-            "macOSScriptPath": "../scripts/Task.sh"
+            "scriptPath": "../scripts/Task.ps1"
         },
         {
             "title": "手动任务",
             "displayName": "执行任务",
-            "scriptPath": "../scripts/Task.ps1",
-            "macOSScriptPath": "../scripts/Task.sh"
+            "scriptPath": "../scripts/Task.ps1"
         },
         {
             "title": "手动任务2",
             "displayName": "执行任务",
-            "scriptPath": "../scripts/Task.ps1",
-            "macOSScriptPath": "../scripts/Task.sh"
+            "scriptPath": "../scripts/Task.ps1"
         }
     ]
 }

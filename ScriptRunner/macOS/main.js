@@ -7,7 +7,7 @@ function readSource(path) {
 }
 
 const { parseConfig, Session } = new Function(readSource('macOS/tasks.js'))()
-const configPath = 'Windows/config.json'
+const configPath = 'macOS/config.json'
 const app = $.NSApplication.sharedApplication
 const sessions = new Map()
 let window, observer, timer, warning, view, render

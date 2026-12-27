@@ -12,38 +12,36 @@
 
 ## 任务与输出
 
-- Windows 和 macOS 共用 [Windows/config.json](../Windows/config.json)。窗口右上角的文件夹按钮可在访达中定位此文件。
+- macOS 读取并监听启动器同目录下的 [config.json](config.json)。窗口右上角的文件夹按钮可在访达中定位此文件。
 - `longRunning` 中的任务支持启动和停止。`autoStart` 为 `true` 时随程序启动。第一个示例在运行期间每天本地时间 18:00 执行 [Task.sh](../scripts/Task.sh)。
 - `oneTime` 中同名的手动任务会归入一组。一次只能运行一个手动任务。
 - 同一任务再次运行时，原标签会保留历史输出，按本地时间插入“新一轮运行”分隔行。每个标签最多保留最近 128,000 个字符。关闭标签会清除该标签的历史，退出窗口会停止运行中的任务。
 - 运行时从配置中删除任务，仍在运行的进程会列在操作区底部的“配置中已移除的任务”中。可根据名称和 PID 找到并停止进程。进程结束后，输出标签仍可查看和关闭。
 
-## 共享配置
+## 任务配置
 
-脚本路径相对于配置文件所在的 `ScriptRunner/Windows/` 解析。例如，以下配置在 Windows 使用 PowerShell，在 macOS 使用 Shell：
+脚本路径相对于 `ScriptRunner/macOS/` 解析。例如，以下配置运行 `ScriptRunner/scripts/Task.sh`：
 
 ```json
 {
   "ui": {
     "useBuiltInOutput": true,
-    "outputEncoding": "GBK",
-    "macOSOutputEncoding": "UTF-8"
+    "outputEncoding": "UTF-8"
   },
   "oneTime": [
     {
       "id": "example",
       "title": "手动任务",
       "displayName": "执行任务",
-      "scriptPath": "../scripts/Task.ps1",
-      "macOSScriptPath": "../scripts/Task.sh"
+      "scriptPath": "../scripts/Task.sh"
     }
   ]
 }
 ```
 
-- 两端使用同一脚本时可省略 `macOSScriptPath`。此字段仅替换文件路径，参数从 `scriptPath` 读取。共享路径使用 `/` 分隔，含空格的 `scriptPath` 文件名请用双引号包住。
+- `scriptPath` 可包含命令行参数，含空格的文件名请用双引号包住。
 - 支持 `.sh`、`.bash`、`.zsh`、`.py`、`.ps1` 和可执行文件。Python 和 PowerShell 脚本需要对应的 `python3` 或 `pwsh`。
-- `macOSOutputEncoding` 可指定 Mac 的输出编码。任务级设置优先于全局配置，同一级优先使用 Mac 专用值。
+- `outputEncoding` 指定输出编码，默认为 UTF-8。任务级设置优先于全局配置。
 - 同类型任务可用唯一的 `id` 关联进程与输出。对同名任务或需要改名的任务，固定 `id` 可在配置热重载时保留关联。
 
 ## 热重载
